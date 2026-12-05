@@ -1,2 +1,15 @@
-# Precision-Brewer
-Open-source smart brewing scale on ESP32-S3: 0.1 g precision, auto-start timer, step-by-step recipes
+# Precision Brewer
+
+Умные весы для ручного заваривания кофе. Первый сценарий — V60. Весы ведут рецепт и таймер, приложение показывает ход заваривания, сайт и приложение используют общий аккаунт.
+
+| Папка | Ответственный | Назначение |
+| --- | --- | --- |
+| [web](web/) | Амир | React-сайт |
+| [backend](backend/) | Амир | API, аккаунты и БД |
+| [mobile](mobile/) | Роман | Мобильное приложение |
+| [firmware](firmware/) | Дима | ОС весов |
+| [hardware](hardware/) | Иван | Сборка и калибровка |
+| [simulator](simulator/) | Дима и Роман | Локальный стенд |
+| [docs](docs/) | Команда | Критерии и этапы MVP |
+
+Готовность MVP — **8 декабря 2026**, сдача — **9 декабря**. [Критерии MVP](docs/mvp.md) · [Доска команды](https://github.com/users/ICHetverin/projects/6).

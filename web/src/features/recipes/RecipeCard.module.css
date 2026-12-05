@@ -1,0 +1,27 @@
+.card {
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  transition: box-shadow 150ms ease, border-color 150ms ease;
+
+  &:hover {
+    box-shadow: var(--mantine-shadow-sm);
+    border-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--mantine-primary-color-filled);
+    outline-offset: 2px;
+  }
+}
+
+.cover {
+  position: relative;
+}
+
+.fav {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+}

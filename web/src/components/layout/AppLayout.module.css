@@ -1,0 +1,39 @@
+.header {
+  border-bottom: 1px solid var(--mantine-color-default-border);
+}
+
+.navbar {
+  background: light-dark(#f7f7f5, #202020);
+  border-right: 1px solid var(--mantine-color-default-border);
+}
+
+.brand {
+  padding: 10px 12px 14px;
+}
+
+.logo {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 4px;
+  background: light-dark(var(--mantine-color-white), var(--mantine-color-dark-6));
+  border: 1px solid var(--mantine-color-default-border);
+  font-size: 13px;
+}
+
+.link {
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+}
+
+.content {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: var(--mantine-spacing-md);
+
+  @media (min-width: $mantine-breakpoint-sm) {
+    padding: var(--mantine-spacing-xl) calc(var(--mantine-spacing-xl) * 1.5);
+  }
+}

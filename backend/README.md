@@ -19,5 +19,17 @@ curl http://127.0.0.1:8787/api/health
 | `BREWER_HOST` | `127.0.0.1` |
 | `BREWER_PORT` | `8787` |
 | `BREWER_DB_PATH` | `backend/data/brewer.sqlite` |
+| `BREWER_SECURE_COOKIE` | `0` для локального HTTP. Для HTTPS используйте `1`. |
+
+## Регистрация и вход
+
+Сайт работает с `http://127.0.0.1:8787/api`. При регистрации или входе сервер создаёт сессию на семь дней и устанавливает cookie `brewer_session` с атрибутом `HttpOnly`.
+
+| Метод и путь | Что передать | Ответ |
+| --- | --- | --- |
+| `POST /auth/register` | `name`, `email`, `password` | `201`, пользователь и сессия |
+| `POST /auth/login` | `email`, `password` | `200`, пользователь и сессия |
+| `GET /me` | Cookie сессии | `200`, данные пользователя |
+| `POST /auth/logout` | Cookie сессии | `204` |
 
 [Запуск сайта](../web/README.md) · [Критерии MVP](../docs/mvp.md)

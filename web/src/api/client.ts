@@ -9,6 +9,7 @@ export class ApiError extends Error {
 }
 
 const BASE_URL = '/api';
+export const SESSION_EXPIRED_EVENT = 'brewer:session-expired';
 
 type Query = Record<string, string | number | boolean | undefined | null>;
 
@@ -34,6 +35,7 @@ export async function request<T>(path: string, { method = 'GET', query, body, si
     response = await fetch(buildUrl(path, query), {
       method,
       signal,
+      credentials: 'same-origin',
       headers: body !== undefined ? { 'Content-Type': 'application/json' } : undefined,
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
@@ -43,6 +45,9 @@ export async function request<T>(path: string, { method = 'GET', query, body, si
   }
 
   if (!response.ok) {
+    if (response.status === 401 && path !== '/me' && !path.startsWith('/auth/')) {
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
     let message = `Ошибка ${response.status}`;
     try {
       const data = (await response.json()) as { message?: string };

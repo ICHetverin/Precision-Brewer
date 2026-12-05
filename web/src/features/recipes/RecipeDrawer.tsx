@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Drawer, Group, Skeleton, Stack, Text, Timeline, Title, Tooltip } from '@mantine/core';
+import { ActionIcon, Badge, Drawer, Group, Skeleton, Stack, Text, Timeline, Title, Tooltip } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import {
   IconBook,
@@ -14,6 +14,7 @@ import {
   IconTrash,
 } from '@tabler/icons-react';
 import { recipesApi } from '../../api';
+import { mockApiEnabled } from '../../api/mode';
 import type { RecipeExpanded } from '../../types/domain';
 import { useRequest } from '../../hooks/useRequest';
 import { Block, PropertyList } from '../../components/blocks/Block';
@@ -22,7 +23,6 @@ import { ErrorState } from '../../components/states/ListStates';
 import { TasteView } from '../../components/taste/TasteView';
 import { METHOD_TYPE_LABELS, PROCESS_LABELS, ROAST_LABELS } from '../../constants/dictionaries';
 import { formatDateTime, formatDuration, formatRatio } from '../../utils/format';
-import { notify } from '../../utils/notify';
 import { NoteBlock } from './NoteBlock';
 import { ReviewsSection } from './ReviewsSection';
 
@@ -33,77 +33,84 @@ interface RecipeDrawerProps {
   onEdit: (recipe: RecipeExpanded) => void;
   onDelete: (recipe: RecipeExpanded) => void;
   onChanged: () => void;
+  onToggleFavorite: (recipe: RecipeExpanded) => Promise<RecipeExpanded | undefined>;
+  favoritePending: boolean;
 }
 
-export function RecipeDrawer({ recipeId, version, onClose, onEdit, onDelete, onChanged }: RecipeDrawerProps) {
+export function RecipeDrawer({
+  recipeId, version, onClose, onEdit, onDelete, onChanged, onToggleFavorite, favoritePending,
+}: RecipeDrawerProps) {
   const isMobile = useMediaQuery('(max-width: 48em)');
   const recipe = useRequest(recipeId ? `recipe:${recipeId}:${version}` : null, (signal) =>
     recipesApi.get(recipeId!, { signal }),
   );
+  const loadedRecipe = recipe.data;
 
   return (
-    <Drawer
+    <Drawer.Root
       opened={recipeId !== null}
       onClose={onClose}
       position="right"
       size={isMobile ? '100%' : 640}
       padding={0}
-      withCloseButton={false}
+      transitionProps={{ duration: 150 }}
     >
-      {recipe.isLoading && <DrawerSkeleton />}
-      {recipe.error && (
-        <Stack p="lg">
-          <ErrorState error={recipe.error} onRetry={recipe.reload} />
-          <Button variant="default" onClick={onClose}>
-            Закрыть
-          </Button>
-        </Stack>
-      )}
-      {recipe.data && (
-        <RecipeDetails
-          recipe={recipe.data}
-          onClose={onClose}
-          onEdit={() => onEdit(recipe.data!)}
-          onDelete={() => onDelete(recipe.data!)}
-          onUpdated={(next) => {
-            recipe.setData(() => next);
-            onChanged();
-          }}
-          onReviewsChanged={() => {
-            recipe.refresh();
-            onChanged();
-          }}
-        />
-      )}
-    </Drawer>
+      <Drawer.Overlay />
+      <Drawer.Content aria-label={loadedRecipe?.title ?? 'Рецепт'}>
+        <Drawer.Header>
+          <Drawer.CloseButton aria-label="Закрыть рецепт" />
+        </Drawer.Header>
+        <Drawer.Body>
+          {recipe.isLoading && <DrawerSkeleton />}
+          {recipe.error && (
+            <Stack p="lg">
+              <ErrorState error={recipe.error} onRetry={recipe.reload} />
+            </Stack>
+          )}
+          {loadedRecipe && (
+            <RecipeDetails
+              recipe={loadedRecipe}
+              onEdit={() => onEdit(loadedRecipe)}
+              onDelete={() => onDelete(loadedRecipe)}
+              favoritePending={favoritePending}
+              onToggleFavorite={async () => {
+                const next = await onToggleFavorite(loadedRecipe);
+                if (next) recipe.setData((current) => current.id === next.id ? next : current);
+              }}
+              onUpdated={(next) => {
+                recipe.setData(() => next);
+                onChanged();
+              }}
+              onReviewsChanged={() => {
+                recipe.refresh();
+                onChanged();
+              }}
+            />
+          )}
+        </Drawer.Body>
+      </Drawer.Content>
+    </Drawer.Root>
   );
 }
 
 interface RecipeDetailsProps {
   recipe: RecipeExpanded;
-  onClose: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  onToggleFavorite: () => void;
+  favoritePending: boolean;
   onUpdated: (recipe: RecipeExpanded) => void;
   onReviewsChanged: () => void;
 }
 
-function RecipeDetails({ recipe, onClose, onEdit, onDelete, onUpdated, onReviewsChanged }: RecipeDetailsProps) {
+function RecipeDetails({
+  recipe, onEdit, onDelete, onToggleFavorite, favoritePending, onUpdated, onReviewsChanged,
+}: RecipeDetailsProps) {
   const { bean, method } = recipe;
   const isPourover = method?.type === 'pourover';
 
   const pouredTotal = recipe.pours.reduce((sum, p) => sum + p.waterGrams, 0);
   const cumulative = recipe.pours.reduce<number[]>((acc, p) => [...acc, (acc.at(-1) ?? 0) + p.waterGrams], []);
-
-  const toggleFavorite = async () => {
-    try {
-      const next = await recipesApi.update(recipe.id, { isFavorite: !recipe.isFavorite });
-      onUpdated(next);
-      notify.success(next.isFavorite ? 'Добавлено в избранное' : 'Убрано из избранного');
-    } catch (e) {
-      notify.error(e);
-    }
-  };
 
   return (
     <>
@@ -115,23 +122,32 @@ function RecipeDetails({ recipe, onClose, onEdit, onDelete, onUpdated, onReviews
           </Title>
           <Group gap={4} wrap="nowrap">
             <Tooltip label={recipe.isFavorite ? 'Убрать из избранного' : 'В избранное'}>
-              <ActionIcon variant="subtle" color="gray" size="lg" onClick={toggleFavorite} aria-label="Избранное">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                size="lg"
+                onClick={onToggleFavorite}
+                aria-label={recipe.isFavorite ? 'Убрать из избранного' : 'В избранное'}
+                aria-pressed={recipe.isFavorite}
+                disabled={favoritePending}
+              >
                 {recipe.isFavorite ? <IconHeartFilled size={20} color="var(--mantine-color-red-6)" /> : <IconHeart size={20} />}
               </ActionIcon>
             </Tooltip>
-            <Tooltip label="Редактировать">
-              <ActionIcon variant="subtle" color="gray" size="lg" onClick={onEdit} aria-label="Редактировать">
-                <IconPencil size={20} />
-              </ActionIcon>
-            </Tooltip>
-            <Tooltip label="Удалить">
-              <ActionIcon variant="subtle" color="red" size="lg" onClick={onDelete} aria-label="Удалить">
-                <IconTrash size={20} />
-              </ActionIcon>
-            </Tooltip>
-            <Button variant="default" size="xs" onClick={onClose} ml={4}>
-              Закрыть
-            </Button>
+            {recipe.canEdit !== false && (
+              <>
+                <Tooltip label="Редактировать">
+                  <ActionIcon variant="subtle" color="gray" size="lg" onClick={onEdit} aria-label="Редактировать">
+                    <IconPencil size={20} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Удалить">
+                  <ActionIcon variant="subtle" color="red" size="lg" onClick={onDelete} aria-label="Удалить">
+                    <IconTrash size={20} />
+                  </ActionIcon>
+                </Tooltip>
+              </>
+            )}
           </Group>
         </Group>
         <Text size="xs" c="dimmed" mt={4} mb="md">
@@ -165,38 +181,40 @@ function RecipeDetails({ recipe, onClose, onEdit, onDelete, onUpdated, onReviews
           />
         </Block>
 
-        <Block title="Зерно" icon={<IconPlant2 size={14} />}>
-          {bean ? (
-            <PropertyList
-              rows={[
-                { label: 'Название', value: <b>{bean.name}</b> },
-                { label: 'Обжарщик', value: bean.roaster },
-                { label: 'Страна, регион', value: [bean.country, bean.region].filter(Boolean).join(', ') },
-                { label: 'Разновидность', value: bean.variety || '—' },
-                { label: 'Обработка', value: PROCESS_LABELS[bean.process] },
-                { label: 'Обжарка', value: ROAST_LABELS[bean.roastLevel] },
-                { label: 'Высота', value: bean.altitude ? `${bean.altitude} м` : '—' },
-                {
-                  label: 'Ноты обжарщика',
-                  value: bean.roasterNotes.length ? bean.roasterNotes.join(', ') : '—',
-                },
-              ]}
-            />
-          ) : (
-            <Text size="sm" c="dimmed">
-              Зерно было удалено
-            </Text>
-          )}
-        </Block>
+        {(bean || mockApiEnabled) && (
+          <Block title="Зерно" icon={<IconPlant2 size={14} />}>
+            {bean ? (
+              <PropertyList
+                rows={[
+                  { label: 'Название', value: <b>{bean.name}</b> },
+                  { label: 'Обжарщик', value: bean.roaster },
+                  { label: 'Страна, регион', value: [bean.country, bean.region].filter(Boolean).join(', ') },
+                  { label: 'Разновидность', value: bean.variety || '—' },
+                  { label: 'Обработка', value: PROCESS_LABELS[bean.process] },
+                  { label: 'Обжарка', value: ROAST_LABELS[bean.roastLevel] },
+                  { label: 'Высота', value: bean.altitude ? `${bean.altitude} м` : '—' },
+                  {
+                    label: 'Ноты обжарщика',
+                    value: bean.roasterNotes.length ? bean.roasterNotes.join(', ') : '—',
+                  },
+                ]}
+              />
+            ) : (
+              <Text size="sm" c="dimmed">Зерно было удалено</Text>
+            )}
+          </Block>
+        )}
 
         {isPourover && recipe.pours.length > 0 && (
           <Block
             title="Проливы"
             icon={<IconDroplet size={14} />}
             actions={
-              <Text size="xs" c={pouredTotal === recipe.waterGrams ? 'dimmed' : 'orange'}>
-                Налито {pouredTotal} из {recipe.waterGrams} г
-              </Text>
+              mockApiEnabled ? (
+                <Text size="xs" c={pouredTotal === recipe.waterGrams ? 'dimmed' : 'orange'}>
+                  Налито {pouredTotal} из {recipe.waterGrams} г
+                </Text>
+              ) : null
             }
           >
             <Timeline active={recipe.pours.length - 1} bulletSize={22} lineWidth={2} mt="xs">
@@ -205,15 +223,18 @@ function RecipeDetails({ recipe, onClose, onEdit, onDelete, onUpdated, onReviews
                   key={pour.id}
                   bullet={<Text size="10px" fw={700}>{i + 1}</Text>}
                   title={
-                    <Group gap={8}>
-                      <Text size="sm" fw={600}>
-                        {formatDuration(pour.startSec)}
-                      </Text>
-                      <Text size="sm">+{pour.waterGrams} г</Text>
-                      <Text size="xs" c="dimmed">
-                        (всего {cumulative[i]} г)
-                      </Text>
-                    </Group>
+                    'targetGrams' in pour ? (
+                      <Group gap={8}>
+                        <Text size="sm" fw={600}>До {pour.targetGrams} г</Text>
+                        {pour.pauseSec > 0 && <Text size="xs" c="dimmed">Пауза {formatDuration(pour.pauseSec)}</Text>}
+                      </Group>
+                    ) : (
+                      <Group gap={8}>
+                        <Text size="sm" fw={600}>{formatDuration(pour.startSec)}</Text>
+                        <Text size="sm">+{pour.waterGrams} г</Text>
+                        <Text size="xs" c="dimmed">(всего {cumulative[i]} г)</Text>
+                      </Group>
+                    )
                   }
                 >
                   {pour.comment && (
@@ -237,13 +258,16 @@ function RecipeDetails({ recipe, onClose, onEdit, onDelete, onUpdated, onReviews
           <TasteView taste={recipe.taste} />
         </Block>
 
-        <Block title="Моя заметка — что изменить" icon={<IconNotes size={14} />}>
-          <NoteBlock key={recipe.id} recipe={recipe} onSaved={onUpdated} />
-        </Block>
-
-        <Block title="Отзывы" icon={<IconMessage size={14} />}>
-          <ReviewsSection recipe={recipe} onChanged={onReviewsChanged} />
-        </Block>
+        {mockApiEnabled && (
+          <>
+            <Block title="Моя заметка — что изменить" icon={<IconNotes size={14} />}>
+              <NoteBlock key={recipe.id} recipe={recipe} onSaved={onUpdated} />
+            </Block>
+            <Block title="Отзывы" icon={<IconMessage size={14} />}>
+              <ReviewsSection recipe={recipe} onChanged={onReviewsChanged} />
+            </Block>
+          </>
+        )}
       </Stack>
     </>
   );

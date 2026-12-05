@@ -1,12 +1,53 @@
 import { useEffect, useState } from 'react';
 import { Button, Divider, Stack, Switch, Text, useComputedColorScheme, useMantineColorScheme } from '@mantine/core';
-import { IconMoon, IconRefresh, IconSun } from '@tabler/icons-react';
+import { IconLogout, IconMoon, IconRefresh, IconSun } from '@tabler/icons-react';
 import { devApi } from '../../api';
+import { mockApiEnabled } from '../../api/mode';
 import { notify } from '../../utils/notify';
+import type { AppLayoutProps } from './AppLayout';
 
-export function SidebarFooter() {
+export function SidebarFooter({ user, signingOut, onLogout }: AppLayoutProps) {
   const { setColorScheme } = useMantineColorScheme();
   const scheme = useComputedColorScheme('light');
+
+  return (
+    <Stack gap="xs">
+      <Divider />
+      {user && (
+        <Stack gap={2} px={6}>
+          <Text size="sm" fw={600} truncate>{user.name}</Text>
+          <Text size="xs" c="dimmed" title={user.email} truncate>{user.email}</Text>
+        </Stack>
+      )}
+      <Button
+        variant="subtle"
+        color="gray"
+        justify="flex-start"
+        size="compact-sm"
+        leftSection={scheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />}
+        onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
+      >
+        {scheme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
+      </Button>
+      {onLogout && (
+        <Button
+          variant="subtle"
+          color="gray"
+          justify="flex-start"
+          size="compact-sm"
+          leftSection={<IconLogout size={16} />}
+          loading={signingOut}
+          onClick={onLogout}
+        >
+          Выйти
+        </Button>
+      )}
+      {mockApiEnabled && <MockControls />}
+    </Stack>
+  );
+}
+
+function MockControls() {
   const [simulateErrors, setSimulateErrors] = useState(false);
 
   useEffect(() => {
@@ -33,18 +74,7 @@ export function SidebarFooter() {
   };
 
   return (
-    <Stack gap="xs">
-      <Divider />
-      <Button
-        variant="subtle"
-        color="gray"
-        justify="flex-start"
-        size="compact-sm"
-        leftSection={scheme === 'dark' ? <IconSun size={16} /> : <IconMoon size={16} />}
-        onClick={() => setColorScheme(scheme === 'dark' ? 'light' : 'dark')}
-      >
-        {scheme === 'dark' ? 'Светлая тема' : 'Тёмная тема'}
-      </Button>
+    <>
       <Text size="xs" c="dimmed" px={6} mt={4}>
         Демо-сервер (MSW)
       </Text>
@@ -65,6 +95,6 @@ export function SidebarFooter() {
       >
         Сбросить демо-данные
       </Button>
-    </Stack>
+    </>
   );
 }

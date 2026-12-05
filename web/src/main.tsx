@@ -8,13 +8,16 @@ import '@mantine/notifications/styles.css';
 import './global.css';
 import { theme } from './theme';
 import { App } from './App';
+import { mockApiEnabled } from './api/mode';
 
 async function bootstrap() {
-  const { worker } = await import('./mocks/browser');
-  await worker.start({
-    onUnhandledRequest: 'bypass',
-    serviceWorker: { url: `${import.meta.env.BASE_URL}mockServiceWorker.js` },
-  });
+  if (mockApiEnabled) {
+    const { worker } = await import('./mocks/browser');
+    await worker.start({
+      onUnhandledRequest: 'bypass',
+      serviceWorker: { url: `${import.meta.env.BASE_URL}mockServiceWorker.js` },
+    });
+  }
 
   createRoot(document.getElementById('root')!).render(
     <StrictMode>

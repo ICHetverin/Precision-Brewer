@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { Button, Group, Pagination, SimpleGrid, Stack, Text, Title } from '@mantine/core';
 import { IconPlus } from '@tabler/icons-react';
 import { recipesApi } from '../../api';
+import { mockApiEnabled } from '../../api/mode';
 import type { RecipeExpanded, RecipeQuery } from '../../types/domain';
 import { useRequest } from '../../hooks/useRequest';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
@@ -21,12 +22,13 @@ const PAGE_SIZE = 6;
 
 type FormState = { mode: 'create' } | { mode: 'edit'; recipe: RecipeExpanded } | null;
 
-export function RecipesPage() {
+export function RecipesPage({ favoritesOnly = false }: { favoritesOnly?: boolean }) {
   const [search, setSearch] = useState('');
   const debouncedSearch = useDebouncedValue(search.trim(), 400);
   const [filters, setFilters] = useState<RecipeFiltersValue>(DEFAULT_RECIPE_FILTERS);
 
-  const filtersKey = JSON.stringify({ q: debouncedSearch, ...filters });
+  const favorite = favoritesOnly || filters.favorite;
+  const filtersKey = JSON.stringify({ q: debouncedSearch, ...filters, favorite });
   const [pageState, setPageState] = useState({ key: filtersKey, page: 1 });
   const page = pageState.key === filtersKey ? pageState.page : 1;
 
@@ -38,7 +40,7 @@ export function RecipesPage() {
     country: filters.country ?? undefined,
     process: filters.process ?? undefined,
     roastLevel: filters.roastLevel ?? undefined,
-    favorite: filters.favorite || undefined,
+    favorite: favorite || undefined,
     sort: filters.sort,
   };
   const list = useRequest(`recipes:${JSON.stringify(query)}`, (signal) => recipesApi.list(query, { signal }));
@@ -60,6 +62,7 @@ export function RecipesPage() {
   const [form, setForm] = useState<FormState>(null);
   const [toDelete, setToDelete] = useState<RecipeExpanded | null>(null);
   const [version, setVersion] = useState(0);
+  const [favoritePending, setFavoritePending] = useState(false);
 
   const activeCount = countActiveFilters(filters);
   const totalPages = list.data ? Math.max(1, Math.ceil(list.data.total / list.data.limit)) : 1;
@@ -70,19 +73,25 @@ export function RecipesPage() {
   };
 
   const toggleFavorite = async (recipe: RecipeExpanded) => {
-    const isFavorite = !recipe.isFavorite;
-    list.setData((prev) => ({
-      ...prev,
-      items: prev.items.map((r) => (r.id === recipe.id ? { ...r, isFavorite } : r)),
-    }));
+    if (favoritePending) return;
+    setFavoritePending(true);
     try {
-      await recipesApi.update(recipe.id, { isFavorite });
-      notify.success(isFavorite ? `«${recipe.title}» в избранном` : `«${recipe.title}» убран из избранного`);
-      if (filters.favorite) list.refresh();
-      setVersion((v) => v + 1);
+      const saved = await recipesApi.setFavorite(recipe.id, !recipe.isFavorite);
+      notify.success(saved.isFavorite ? 'Добавлено в избранное' : 'Убрано из избранного');
+      if (favorite && !saved.isFavorite) {
+        if (list.data?.items.length === 1 && page > 1) setPageState({ key: filtersKey, page: page - 1 });
+        list.refresh();
+      } else {
+        list.setData((prev) => ({
+          ...prev,
+          items: prev.items.map((item) => (item.id === saved.id ? saved : item)),
+        }));
+      }
+      return saved;
     } catch (e) {
       notify.error(e);
-      list.refresh();
+    } finally {
+      setFavoritePending(false);
     }
   };
 
@@ -113,6 +122,14 @@ export function RecipesPage() {
     if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
     if (!list.data || list.data.items.length === 0) {
       const filtered = activeCount > 0 || debouncedSearch;
+      if (favoritesOnly && !filtered) {
+        return (
+          <EmptyState
+            title="В избранном пока пусто"
+            action={<Button component={Link} to="/" variant="default">К рецептам</Button>}
+          />
+        );
+      }
       return filtered ? (
         <EmptyState
           title="Ничего не нашлось"
@@ -147,7 +164,10 @@ export function RecipesPage() {
             onOpen={() => openRecipe(recipe.id)}
             onEdit={() => setForm({ mode: 'edit', recipe })}
             onDelete={() => setToDelete(recipe)}
-            onToggleFavorite={() => toggleFavorite(recipe)}
+            favoritePending={favoritePending}
+            onToggleFavorite={async () => {
+              if (await toggleFavorite(recipe)) setVersion((v) => v + 1);
+            }}
           />
         ))}
       </SimpleGrid>
@@ -159,13 +179,13 @@ export function RecipesPage() {
       <Group justify="space-between" align="flex-end">
         <div>
           <Title order={1} fz={{ base: 26, sm: 32 }}>
-            Рецепты
+            {favoritesOnly ? 'Избранное' : 'Рецепты'}
           </Title>
-          <Text c="dimmed" size="sm">
-            {list.data
-              ? `${list.data.total} ${pluralize(list.data.total, ['рецепт', 'рецепта', 'рецептов'])}`
-              : 'Ваша книга рецептов для воронки'}
-          </Text>
+          {list.data && (
+            <Text c="dimmed" size="sm">
+              {list.data.total} {pluralize(list.data.total, ['рецепт', 'рецепта', 'рецептов'])}
+            </Text>
+          )}
         </div>
         <Button leftSection={<IconPlus size={16} />} onClick={() => setForm({ mode: 'create' })}>
           Новый рецепт
@@ -179,6 +199,7 @@ export function RecipesPage() {
         onFiltersChange={setFilters}
         methods={methods.data ?? []}
         activeCount={activeCount}
+        showFavoriteFilter={!favoritesOnly}
       />
 
       {renderList()}
@@ -202,6 +223,8 @@ export function RecipesPage() {
         onEdit={(recipe) => setForm({ mode: 'edit', recipe })}
         onDelete={(recipe) => setToDelete(recipe)}
         onChanged={list.refresh}
+        onToggleFavorite={toggleFavorite}
+        favoritePending={favoritePending}
       />
 
       <RecipeFormModal
@@ -220,7 +243,7 @@ export function RecipesPage() {
         onClose={() => setToDelete(null)}
         onConfirm={deleteRecipe}
       >
-        Рецепт «{toDelete?.title}» и все отзывы к нему будут удалены. Это действие нельзя отменить.
+        Рецепт «{toDelete?.title}»{mockApiEnabled && ' и все отзывы к нему'} будет удалён.
       </ConfirmDeleteModal>
     </Stack>
   );

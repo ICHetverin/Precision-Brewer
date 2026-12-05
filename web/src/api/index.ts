@@ -11,10 +11,25 @@ import type {
   RecipeQuery,
   Review,
   ReviewInput,
+  User,
 } from '../types/domain';
 import { request } from './client';
+import { mockApiEnabled } from './mode';
 
 type Opts = { signal?: AbortSignal };
+
+interface Credentials {
+  email: string;
+  password: string;
+}
+
+export const authApi = {
+  current: (signal: AbortSignal) => request<{ user: User }>('/me', { signal }),
+  register: (body: Credentials & { name: string }) =>
+    request<{ user: User }>('/auth/register', { method: 'POST', body }),
+  login: (body: Credentials) => request<{ user: User }>('/auth/login', { method: 'POST', body }),
+  logout: () => request<void>('/auth/logout', { method: 'POST' }),
+};
 
 export const recipesApi = {
   list: (query: RecipeQuery, { signal }: Opts = {}) =>
@@ -23,6 +38,10 @@ export const recipesApi = {
   create: (data: RecipeInput) => request<RecipeExpanded>('/recipes', { method: 'POST', body: data }),
   update: (id: Id, data: RecipePatch & { isFavorite?: boolean; note?: string }) =>
     request<RecipeExpanded>(`/recipes/${id}`, { method: 'PATCH', body: data }),
+  setFavorite: (id: Id, isFavorite: boolean) =>
+    mockApiEnabled
+      ? request<RecipeExpanded>(`/recipes/${id}`, { method: 'PATCH', body: { isFavorite } })
+      : request<RecipeExpanded>(`/recipes/${id}/favorite`, { method: 'PUT', body: { isFavorite } }),
   remove: (id: Id) => request<void>(`/recipes/${id}`, { method: 'DELETE' }),
 };
 

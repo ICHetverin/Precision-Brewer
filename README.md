@@ -13,3 +13,5 @@
 | [docs](docs/) | Команда | Критерии и этапы MVP |
 
 Готовность MVP — **8 декабря 2026**, сдача — **9 декабря**. [Критерии MVP](docs/mvp.md) · [Доска команды](https://github.com/users/ICHetverin/projects/6).
+
+Локальный запуск Brew Notes описан в [web/README.md](web/README.md). Адреса, примеры запросов и правила проливов для iOS собраны в [backend/README.md](backend/README.md).

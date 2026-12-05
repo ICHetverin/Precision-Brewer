@@ -1,6 +1,8 @@
-import { ActionIcon, Badge, Card, Group, Menu, Rating, Skeleton, Stack, Text } from '@mantine/core';
+import { useRef } from 'react';
+import { ActionIcon, Badge, Card, Group, Menu, Rating, Skeleton, Stack, Text, UnstyledButton } from '@mantine/core';
 import { IconClock, IconDots, IconDroplet, IconHeart, IconHeartFilled, IconPencil, IconTrash } from '@tabler/icons-react';
 import type { RecipeExpanded } from '../../types/domain';
+import { mockApiEnabled } from '../../api/mode';
 import { PROCESS_LABELS } from '../../constants/dictionaries';
 import { CoverImage } from '../../components/CoverImage';
 import { formatDate, formatDuration, formatRatio, pluralize } from '../../utils/format';
@@ -12,14 +14,18 @@ interface RecipeCardProps {
   onEdit: () => void;
   onDelete: () => void;
   onToggleFavorite: () => void;
+  favoritePending: boolean;
 }
 
-export function RecipeCard({ recipe, onOpen, onEdit, onDelete, onToggleFavorite }: RecipeCardProps) {
+export function RecipeCard({ recipe, onOpen, onEdit, onDelete, onToggleFavorite, favoritePending }: RecipeCardProps) {
+  const openButton = useRef<HTMLButtonElement>(null);
   const poursCount = recipe.pours.length;
 
   return (
-    <Card className={classes.card} padding="md" onClick={onOpen} role="button" tabIndex={0}
-      onKeyDown={(e) => e.key === 'Enter' && onOpen()}>
+    <Card className={classes.card} padding="md" onClick={() => {
+      openButton.current?.focus();
+      onOpen();
+    }}>
       <Card.Section className={classes.cover}>
         <CoverImage src={recipe.image} alt={recipe.title} h={150} />
         <ActionIcon
@@ -27,6 +33,8 @@ export function RecipeCard({ recipe, onOpen, onEdit, onDelete, onToggleFavorite 
           variant="default"
           radius="xl"
           aria-label={recipe.isFavorite ? 'Убрать из избранного' : 'В избранное'}
+          aria-pressed={recipe.isFavorite}
+          disabled={favoritePending}
           onClick={(e) => {
             e.stopPropagation();
             onToggleFavorite();
@@ -38,29 +46,33 @@ export function RecipeCard({ recipe, onOpen, onEdit, onDelete, onToggleFavorite 
 
       <Stack gap={6} mt="sm" flex={1}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          <Text fw={600} lineClamp={2}>
-            {recipe.title}
-          </Text>
-          <Menu position="bottom-end" withinPortal>
-            <Menu.Target>
-              <ActionIcon variant="subtle" color="gray" aria-label="Действия" onClick={(e) => e.stopPropagation()}>
-                <IconDots size={16} />
-              </ActionIcon>
-            </Menu.Target>
-            <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
-              <Menu.Item leftSection={<IconPencil size={14} />} onClick={onEdit}>
-                Редактировать
-              </Menu.Item>
-              <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={onDelete}>
-                Удалить
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
+          <UnstyledButton ref={openButton} className={classes.title}>
+            <Text fw={600} lineClamp={2}>{recipe.title}</Text>
+          </UnstyledButton>
+          {recipe.canEdit !== false && (
+            <Menu position="bottom-end" withinPortal>
+              <Menu.Target>
+                <ActionIcon variant="subtle" color="gray" aria-label="Действия" onClick={(e) => e.stopPropagation()}>
+                  <IconDots size={16} />
+                </ActionIcon>
+              </Menu.Target>
+              <Menu.Dropdown onClick={(e) => e.stopPropagation()}>
+                <Menu.Item leftSection={<IconPencil size={14} />} onClick={onEdit}>
+                  Редактировать
+                </Menu.Item>
+                <Menu.Item leftSection={<IconTrash size={14} />} color="red" onClick={onDelete}>
+                  Удалить
+                </Menu.Item>
+              </Menu.Dropdown>
+            </Menu>
+          )}
         </Group>
 
-        <Text size="sm" c="dimmed" lineClamp={1}>
-          {recipe.bean ? `${recipe.bean.name} · ${recipe.bean.roaster}` : 'Зерно удалено'}
-        </Text>
+        {(recipe.bean || mockApiEnabled) && (
+          <Text size="sm" c="dimmed" lineClamp={1}>
+            {recipe.bean ? `${recipe.bean.name} · ${recipe.bean.roaster}` : 'Зерно удалено'}
+          </Text>
+        )}
 
         <Group gap={4}>
           {recipe.method && <Badge color="dark">{recipe.method.name}</Badge>}
@@ -87,12 +99,12 @@ export function RecipeCard({ recipe, onOpen, onEdit, onDelete, onToggleFavorite 
         </Group>
 
         <Group justify="space-between" mt="auto" pt={6}>
-          <Group gap={6}>
-            <Rating value={recipe.avgRating ?? 0} fractions={2} readOnly size="xs" />
-            <Text size="xs" c="dimmed">
-              {recipe.reviewsCount}
-            </Text>
-          </Group>
+          {mockApiEnabled && (
+            <Group gap={6}>
+              <Rating value={recipe.avgRating ?? 0} fractions={2} readOnly size="xs" />
+              <Text size="xs" c="dimmed">{recipe.reviewsCount}</Text>
+            </Group>
+          )}
           <Text size="xs" c="dimmed">
             {formatDate(recipe.createdAt)}
           </Text>

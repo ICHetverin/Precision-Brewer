@@ -161,6 +161,7 @@ export const handlers = [
     const recipe: Recipe = {
       ...body,
       id: uid(),
+      author: body.author ?? 'Аноним',
       isFavorite: body.isFavorite ?? false,
       note: body.note ?? '',
       createdAt: ts,

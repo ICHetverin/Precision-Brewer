@@ -1,16 +1,25 @@
-import { AppShell, Badge, Burger, Group, NavLink, Stack, Text } from '@mantine/core';
+import { AppShell, Burger, Group, NavLink, Stack, Text } from '@mantine/core';
 import { useDisclosure, useMediaQuery } from '@mantine/hooks';
-import { IconBook2, IconCalendarEvent, IconPlant2 } from '@tabler/icons-react';
+import { IconBook2, IconHeart, IconPlant2 } from '@tabler/icons-react';
 import { NavLink as RouterNavLink, Outlet, useLocation } from 'react-router';
+import { mockApiEnabled } from '../../api/mode';
+import type { User } from '../../types/domain';
 import { SidebarFooter } from './SidebarFooter';
 import classes from './AppLayout.module.css';
 
 const NAV = [
   { to: '/', label: 'Рецепты', icon: IconBook2 },
-  { to: '/beans', label: 'Зёрна', icon: IconPlant2 },
+  { to: '/favorites', label: 'Избранное', icon: IconHeart },
+  ...(mockApiEnabled ? [{ to: '/beans', label: 'Зёрна', icon: IconPlant2 }] : []),
 ];
 
-export function AppLayout() {
+export interface AppLayoutProps {
+  user?: User;
+  signingOut?: boolean;
+  onLogout?: () => void;
+}
+
+export function AppLayout(props: AppLayoutProps) {
   const [opened, { toggle, close }] = useDisclosure(false);
   const { pathname } = useLocation();
   const isDesktop = useMediaQuery('(min-width: 48em)', true);
@@ -49,15 +58,8 @@ export function AppLayout() {
               className={classes.link}
             />
           ))}
-          <NavLink
-            label="Ивенты"
-            disabled
-            leftSection={<IconCalendarEvent size={18} stroke={1.6} />}
-            rightSection={<Badge size="xs">скоро</Badge>}
-            className={classes.link}
-          />
         </Stack>
-        <SidebarFooter />
+        <SidebarFooter {...props} />
       </AppShell.Navbar>
 
       <AppShell.Main>

@@ -10,10 +10,19 @@
     border-color: light-dark(var(--mantine-color-gray-4), var(--mantine-color-dark-3));
   }
 
-  &:focus-visible {
-    outline: 2px solid var(--mantine-primary-color-filled);
-    outline-offset: 2px;
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
   }
+}
+
+.title {
+  min-width: 0;
+  border-radius: var(--mantine-radius-xs);
+}
+
+.title:focus-visible {
+  outline: 2px solid var(--mantine-primary-color-filled);
+  outline-offset: 3px;
 }
 
 .cover {

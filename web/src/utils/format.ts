@@ -17,8 +17,11 @@ export const formatDuration = (totalSec: number) => {
 
 export const parseDuration = (value: string): number | null => {
   const trimmed = value.trim();
-  const match = /^(\d{1,2}):([0-5]\d)$/.exec(trimmed);
-  if (match) return Number(match[1]) * 60 + Number(match[2]);
+  const match = /^(\d{1,3}):([0-5]\d)$/.exec(trimmed);
+  if (match) {
+    const seconds = Number(match[1]) * 60 + Number(match[2]);
+    return seconds <= 9999 ? seconds : null;
+  }
   if (/^\d{1,4}$/.test(trimmed)) return Number(trimmed);
   return null;
 };

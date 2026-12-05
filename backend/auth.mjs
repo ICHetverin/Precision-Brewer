@@ -11,6 +11,10 @@ const tokenHash = (token) => createHash('sha256').update(token).digest('hex');
 const publicUser = ({ id, name, email }) => ({ id, name, email });
 
 function requestToken(request) {
+  const authorization = request.headers.authorization;
+  if (authorization !== undefined) {
+    return /^Bearer ([A-Za-z0-9_-]{43})$/i.exec(authorization)?.[1];
+  }
   const cookie = request.headers.cookie?.split(';').map((part) => part.trim())
     .find((part) => part.startsWith(`${cookieName}=`));
   const value = cookie?.slice(cookieName.length + 1);
@@ -29,10 +33,14 @@ function credentials(body) {
   if (typeof body.password !== 'string' || body.password.length < 10 || body.password.length > 128) {
     throw invalidInput('Пароль должен содержать от 10 до 128 символов');
   }
-  return { email, password: body.password };
+  const sessionMode = body.sessionMode ?? 'cookie';
+  if (sessionMode !== 'cookie' && sessionMode !== 'token') {
+    throw invalidInput('sessionMode должен быть cookie или token');
+  }
+  return { email, password: body.password, sessionMode };
 }
 
-function createSession(db, user, secure) {
+function createSession(db, user, mode, secure) {
   const token = randomBytes(32).toString('base64url');
   const now = Date.now();
   const expiresAt = now + sessionSeconds * 1000;
@@ -40,11 +48,12 @@ function createSession(db, user, secure) {
   db.prepare('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)')
     .run(tokenHash(token), user.id, expiresAt);
   const data = { user: publicUser(user), expiresAt: new Date(expiresAt).toISOString() };
+  if (mode === 'token') return { data: { ...data, accessToken: token } };
   return { data, headers: { 'Set-Cookie': sessionCookie(token, sessionSeconds, secure) } };
 }
 
 export async function register(db, body, secure) {
-  const { email, password } = credentials(body);
+  const { email, password, sessionMode } = credentials(body);
   const name = typeof body.name === 'string' ? body.name.trim() : '';
   if (name.length < 2 || name.length > 80) throw invalidInput('Имя должно содержать от 2 до 80 символов');
 
@@ -57,19 +66,19 @@ export async function register(db, body, secure) {
       ON CONFLICT(email) DO NOTHING
     `).run(user.id, name, email, salt, hash);
     if (!created.changes) throw new HttpError(409, 'email_exists', 'Этот email уже зарегистрирован');
-    return createSession(db, user, secure);
+    return createSession(db, user, sessionMode, secure);
   });
 }
 
 export async function login(db, body, secure) {
-  const { email, password } = credentials(body);
+  const { email, password, sessionMode } = credentials(body);
   const user = db.prepare('SELECT * FROM users WHERE email = ?').get(email);
   const expected = user ? Buffer.from(user.password_hash, 'hex') : Buffer.alloc(64);
   const actual = await deriveKey(password, user?.password_salt ?? '00000000000000000000000000000000', 64);
   if (!timingSafeEqual(expected, actual) || !user) {
     throw new HttpError(401, 'invalid_credentials', 'Неверный email или пароль');
   }
-  return createSession(db, user, secure);
+  return createSession(db, user, sessionMode, secure);
 }
 
 export function requireUser(db, request) {

@@ -8,10 +8,21 @@
 import SwiftUI
 
 struct ContentView: View {
-    @State private var isConnected = false
+    @State private var connectionState: ConnectionState = .disconnected
     
-    @State private var targetMass = 250.0
+    private var targetMass: Double {
+        recipe.waterMass
+    }
     @State private var currentMass = 0.0
+    
+    var recipe = Recipe(id: .init(), name: "V60", coffeeMass: 15, waterMass: 250, steps: [
+        RecipeStep(title: "Предсмачивание", type: .pour(40), targetMass: 40, durationSeconds: nil),
+        RecipeStep(title: "Пауза", type: .wait(45), targetMass: nil, durationSeconds: 45),
+        RecipeStep(title: "Второй пролив", type: .pour(150), targetMass: 150, durationSeconds: nil),
+        RecipeStep(title: "Пауза", type: .wait(30), targetMass: nil, durationSeconds: 30),
+        RecipeStep(title: "Третий пролив", type: .pour(250), targetMass: 250, durationSeconds: nil),
+        RecipeStep(title: "Завершение", type: .manual, targetMass: nil, durationSeconds: nil)
+    ])
     
     var body: some View {
         VStack(spacing: 12){
@@ -25,15 +36,8 @@ struct ContentView: View {
                 .padding(.bottom, 25)
             
             
-            HStack{
-                Circle()
-                    .fill(isConnected ? .green : .red )
-                    .frame(width: 12, height: 12)
-                
-                Text(isConnected ? "Connected" : "Disconnected")
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.bottom, 30)
+            ConnectionStatusView(connectionState: connectionState)
+                .padding(.bottom, 20)
             
             
             Text("\(currentMass.formatted(.number.precision(.fractionLength(1)))) g")
@@ -48,43 +52,21 @@ struct ContentView: View {
             
             
             Text("Target: \(targetMass.formatted(.number.precision(.fractionLength(1)))) g")
-                
+            
             ProgressView(value: currentMass, total: targetMass)
                 .padding(.horizontal, 60)
                 .padding(.bottom, 20)
             
             
-            HStack{
-                Button {
-                    currentMass += 10
-                    print("Current mass: \(currentMass)")
-                } label: {
-                    Text("+10 g")
-                        .frame(width: 60, height: 50)
-                }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle)
-                .disabled(!isConnected)
-                
-                Button {
-                    currentMass = 0
-                    print("Tared")
-                } label: {
-                    Text("Tare")
-                        .frame(width: 60, height: 50)
-                }
-                .buttonStyle(.bordered)
-                .buttonBorderShape(.roundedRectangle)
-                .disabled(!isConnected)
-            }
-            .padding(.bottom, 50)
+            MassControlsView(currentMass: $currentMass, connectionState: connectionState)
+                .padding(.bottom, 50)
             
             
             Button(){
-                isConnected.toggle()
-                print("Подключено")
+                connectionState = connectionState.isConnected ? .disconnected : .connected
+                print(connectionState.title)
             } label: {
-                Text(isConnected ? "Disconnect" : "Connect")
+                Text(connectionState.isConnected ? "Disconnect" : "Connect")
                     .frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)

@@ -2,7 +2,7 @@ import Charts
 import SwiftUI
 
 struct ContentView: View {
-    @State private var model = BrewViewModel()
+    @Bindable var model: BrewViewModel
     @FocusState private var editingAddress: Bool
 
     var body: some View {
@@ -21,8 +21,9 @@ struct ContentView: View {
                         if isActive { model.disconnect() } else { model.connect() }
                     }
                 }
-                Section("V60 · 15 г кофе · 250 г воды") {
-                    Button("Загрузить рецепт 40 → 150 → 250 г") { model.send(.loadRecipe) }
+                Section(model.recipeTitle) {
+                    Text("Кофе \(model.recipe.coffeeGrams.formatted()) г · вода \(model.recipe.waterGrams.formatted()) г")
+                    Button("Загрузить рецепт \(model.recipe.pours.map { $0.targetGrams.formatted() }.joined(separator: " → ")) г") { model.send(.loadRecipe) }
                         .disabled(!model.allows(.loadRecipe))
                     MassControlsView(model: model)
                     if let notice = model.notice { Text(notice) }
@@ -50,7 +51,7 @@ struct ContentView: View {
                     .monospacedDigit()
                 }
                 if !model.samples.isEmpty {
-                    Section("Масса воды") {
+                    Section(model.state?.phase == .done ? "Итоговый график" : "Масса воды") {
                         Chart(model.samples) { sample in
                             LineMark(x: .value("Время, с", Double(sample.elapsedMs) / 1000),
                                      y: .value("Масса, г", sample.weightG),
@@ -64,7 +65,7 @@ struct ContentView: View {
             }
             .navigationTitle("Precision Brewer")
         }
-        .onDisappear { model.disconnect() }
+
     }
 
     private var isActive: Bool { model.connection.isConnected || model.connection == .connecting }
@@ -76,5 +77,5 @@ struct ContentView: View {
 }
 
 #Preview {
-    ContentView()
+    ContentView(model: BrewViewModel())
 }

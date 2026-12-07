@@ -18,10 +18,10 @@ final class ScaleSocket {
         task.cancel(with: .goingAway, reason: nil)
     }
 
-    func send(_ command: ScaleCommandType, id: String) async throws {
+    func send(_ command: ScaleCommandType, id: String, recipe: Recipe) async throws {
         let data: Data
         if command == .loadRecipe {
-            let load = LoadRecipeCommand(version: 1, type: command, requestId: id, recipe: .v60)
+            let load = LoadRecipeCommand(version: 1, type: command, requestId: id, recipe: recipe)
             data = try JSONEncoder().encode(load)
         } else {
             data = try JSONEncoder().encode(ScaleCommand(version: 1, type: command, requestId: id))

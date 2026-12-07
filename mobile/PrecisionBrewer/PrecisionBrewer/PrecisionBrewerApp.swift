@@ -11,7 +11,7 @@ import SwiftUI
 struct PrecisionBrewerApp: App {
     var body: some Scene {
         WindowGroup {
-            ContentView()
+            BrewerTabs()
         }
     }
 }

@@ -10,6 +10,22 @@ final class BrewViewModel {
     private(set) var notice: String?
     private(set) var error: String?
 
+    private(set) var recipe = Recipe.v60
+    private(set) var recipeTitle = "Тестовый V60"
+    private var requestedRecipeID: String?
+
+    var canSelectRecipe: Bool {
+        pending == nil && !awaitingLoadedState
+    }
+
+    func selectRecipe(_ recipe: Recipe, title: String) {
+        guard canSelectRecipe else { return }
+        self.recipe = recipe
+        recipeTitle = title
+        confirmedSession = nil
+        notice = nil
+    }
+
     private var socket: ScaleSocket?
     private var reader: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
@@ -109,11 +125,13 @@ final class BrewViewModel {
 
     func send(_ command: ScaleCommandType) {
         guard allows(command), let socket else { return }
+        let recipe = self.recipe
         let id = UUID().uuidString
         pending = (id, command)
         notice = "Ожидаем подтверждение…"
         error = nil
         if command == .loadRecipe {
+            requestedRecipeID = recipe.id
             previousLoadSession = state?.sessionId
             confirmedSession = nil
         }
@@ -128,7 +146,7 @@ final class BrewViewModel {
             }
         }
         Task {
-            do { try await socket.send(command, id: id) }
+            do { try await socket.send(command, id: id, recipe: recipe) }
             catch {
                 guard self.socket === socket else { return }
                 lost(error.localizedDescription)
@@ -156,7 +174,7 @@ final class BrewViewModel {
     // ack и state публикуются независимо. Проверяем условие при получении каждого.
     private func confirmLoadIfReady() {
         guard awaitingLoadedState, let state, let id = state.sessionId,
-              id != previousLoadSession, state.recipeId == Recipe.v60.id, state.phase == .ready else { return }
+              id != previousLoadSession, state.recipeId == requestedRecipeID, state.phase == .ready else { return }
         confirmedSession = id
         awaitingLoadedState = false
         deadline?.cancel()

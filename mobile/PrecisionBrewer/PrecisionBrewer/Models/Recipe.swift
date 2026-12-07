@@ -1,16 +1,12 @@
-//
-//  Recipe.swift
-//  PrecisionBrewer
-//
-//  Created by Роман Максимов on 07/12/2026.
-//
+struct Recipe: Codable {
+    let id: String
+    let coffeeGrams: Double
+    let waterGrams: Double
+    let pours: [Pour]
 
-import Foundation
-
-struct Recipe {
-    let id: UUID
-    let name: String
-    let coffeeMass: Double
-    let waterMass: Double
-    let steps: [RecipeStep]
+    static let v60 = Recipe(id: "ios-v60", coffeeGrams: 15, waterGrams: 250, pours: [
+        Pour(targetGrams: 40, pauseSec: 45),
+        Pour(targetGrams: 150, pauseSec: 30),
+        Pour(targetGrams: 250, pauseSec: 0)
+    ])
 }

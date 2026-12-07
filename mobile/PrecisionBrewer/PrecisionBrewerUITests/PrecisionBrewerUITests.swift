@@ -23,14 +23,37 @@ final class PrecisionBrewerUITests: XCTestCase {
     }
 
     @MainActor
-    func testExample() throws {
-        // UI tests must launch the application that they test.
+    func testDisconnectedControls() throws {
         let app = XCUIApplication()
         app.launch()
 
-        // Use XCTAssert and related functions to verify your tests produce the correct results.
-        // XCUIAutomation Documentation
-        // https://developer.apple.com/documentation/xcuiautomation
+        XCTAssertTrue(app.buttons["Подключиться"].exists)
+        XCTAssertTrue(app.staticTexts["Нет соединения"].exists)
+        XCTAssertFalse(app.buttons["Старт"].isEnabled)
+        XCTAssertFalse(app.buttons["Тара"].isEnabled)
+        XCTAssertFalse(app.buttons["Завершить"].isEnabled)
+    }
+
+    @MainActor
+    func testLoadFromScaleScreen() throws {
+        guard let address = ProcessInfo.processInfo.environment["BREWER_TEST_URL"] else {
+            throw XCTSkip("Для загрузки рецепта нужен отдельный стенд.")
+        }
+        let app = XCUIApplication()
+        app.launch()
+        let field = app.textFields["Адрес WebSocket"]
+        let initial = try XCTUnwrap(field.value as? String)
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initial.count))
+        field.typeText(address + "\n")
+
+        XCTAssertEqual(field.value as? String, address)
+        app.buttons["Подключиться"].tap()
+        XCTAssertTrue(app.staticTexts["Подключено"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["Старт"].isEnabled)
+        app.buttons["Загрузить рецепт 40 → 150 → 250 г"].tap()
+        XCTAssertTrue(app.staticTexts["ОС подтвердила загрузку V60."].waitForExistence(timeout: 6))
+        XCTAssertTrue(app.buttons["Старт"].isEnabled)
     }
 
     @MainActor

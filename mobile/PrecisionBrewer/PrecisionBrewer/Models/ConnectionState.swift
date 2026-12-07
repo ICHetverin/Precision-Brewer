@@ -13,10 +13,10 @@ enum ConnectionState {
     
     var title: String {
         switch self {
-        case .disconnected: "Disconnected"
-        case .connecting: "Connecting"
-        case .connected: "Connected"
-        case .connectionLost: "Connection lost"
+        case .disconnected: "Нет соединения"
+        case .connecting: "Подключение…"
+        case .connected: "Подключено"
+        case .connectionLost: "Связь потеряна"
         }
     }
     

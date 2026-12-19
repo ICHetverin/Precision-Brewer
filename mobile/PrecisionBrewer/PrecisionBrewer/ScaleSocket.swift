@@ -1,7 +1,13 @@
 import Foundation
 
+protocol ScaleTransport: AnyObject {
+    func close()
+    func send(_ command: ScaleCommandType, id: String, recipe: Recipe) async throws
+    func receive() async throws -> ScaleSocket.Event
+}
+
 /// Один экземпляр обслуживает одно подключение. Все сетевые ожидания асинхронны.
-final class ScaleSocket {
+final class ScaleSocket: ScaleTransport {
     enum Event {
         case state(BrewState)
         case ack(ScaleAck)
@@ -19,6 +25,11 @@ final class ScaleSocket {
     }
 
     func send(_ command: ScaleCommandType, id: String, recipe: Recipe) async throws {
+        let data = try Self.encode(command, id: id, recipe: recipe)
+        try await task.send(.string(String(decoding: data, as: UTF8.self)))
+    }
+
+    static func encode(_ command: ScaleCommandType, id: String, recipe: Recipe) throws -> Data {
         let data: Data
         if command == .loadRecipe {
             let load = LoadRecipeCommand(version: 1, type: command, requestId: id, recipe: recipe)
@@ -26,7 +37,7 @@ final class ScaleSocket {
         } else {
             data = try JSONEncoder().encode(ScaleCommand(version: 1, type: command, requestId: id))
         }
-        try await task.send(.string(String(decoding: data, as: UTF8.self)))
+        return data
     }
 
     func receive() async throws -> Event {

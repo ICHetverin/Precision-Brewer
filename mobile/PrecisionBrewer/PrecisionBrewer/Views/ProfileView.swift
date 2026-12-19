@@ -60,7 +60,7 @@ struct ProfileView: View {
                 if account.busy && !account.needsRestore { ProgressView() }
             }
             .disabled(account.busy)
-            .navigationTitle("Профиль")
+            .navigationTitle(account.user == nil ? "Precision Brewer" : "Аккаунт")
         }
     }
 }

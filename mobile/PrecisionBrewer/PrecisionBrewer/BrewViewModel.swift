@@ -3,6 +3,7 @@ import Observation
 
 @MainActor @Observable
 final class BrewViewModel {
+    var useBluetooth = false
     var address = "ws://127.0.0.1:8765/"
     private(set) var connection: ConnectionState = .disconnected
     private(set) var state: BrewState?
@@ -12,21 +13,31 @@ final class BrewViewModel {
 
     private(set) var recipe = Recipe.v60
     private(set) var recipeTitle = "Тестовый V60"
+    private(set) var recipeSeconds: Int?
+    private(set) var hasSelection = false
+    private(set) var flow: Double?
+    private var flowWindow: [BrewState] = []
+    var journal: BrewJournal?
+    var loadingRecipe: Bool { pending?.command == .loadRecipe || awaitingLoadedState }
+    var loadAcknowledged: Bool { awaitingLoadedState || confirmedSession != nil }
+
     private var requestedRecipeID: String?
 
     var canSelectRecipe: Bool {
-        pending == nil && !awaitingLoadedState
+        pending == nil && !awaitingLoadedState && [.idle, .ready, .done].contains(state?.phase ?? .idle)
     }
 
-    func selectRecipe(_ recipe: Recipe, title: String) {
+    func selectRecipe(_ recipe: Recipe, title: String, seconds: Int? = nil) {
         guard canSelectRecipe else { return }
+        hasSelection = true
         self.recipe = recipe
+        recipeSeconds = seconds
         recipeTitle = title
         confirmedSession = nil
         notice = nil
     }
 
-    private var socket: ScaleSocket?
+    private var socket: (any ScaleTransport)?
     private var reader: Task<Void, Never>?
     private var watchdog: Task<Void, Never>?
     private var deadline: Task<Void, Never>?
@@ -41,13 +52,22 @@ final class BrewViewModel {
 
     func connect() {
         guard connection != .connecting, !connection.isConnected else { return }
-        guard let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
-              ["ws", "wss"].contains(parts.scheme?.lowercased() ?? ""),
-              let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
-              ["", "/"].contains(parts.path), parts.query == nil, parts.fragment == nil,
-              let url = parts.url else {
-            error = "Введите адрес стенда, например ws://127.0.0.1:8765/"
-            return
+        let client: any ScaleTransport
+        let url: URL?
+        if useBluetooth {
+            url = nil
+            client = BluetoothScale()
+        } else {
+            guard let parts = URLComponents(string: address.trimmingCharacters(in: .whitespacesAndNewlines)),
+                  ["ws", "wss"].contains(parts.scheme?.lowercased() ?? ""),
+                  let host = parts.host, !host.isEmpty, parts.user == nil, parts.password == nil,
+                  ["", "/"].contains(parts.path), parts.query == nil, parts.fragment == nil,
+                  let socketURL = parts.url else {
+                error = "Введите адрес стенда, например ws://127.0.0.1:8765/"
+                return
+            }
+            url = socketURL
+            client = ScaleSocket(url: socketURL)
         }
         if endpoint != url {
             state = nil
@@ -60,7 +80,6 @@ final class BrewViewModel {
         connection = .connecting
         lastSequenceOnConnection = nil
         segment += 1
-        let client = ScaleSocket(url: url)
         socket = client
         lastStateAt = .now
 
@@ -86,8 +105,9 @@ final class BrewViewModel {
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard socket === client else { return }
-                if lastStateAt.duration(to: .now) >= .seconds(8) {
-                    lost("Стенд не прислал состояние за 8 секунд.")
+                let seconds = useBluetooth && connection == .connecting ? 30 : 8
+                if lastStateAt.duration(to: .now) >= .seconds(seconds) {
+                    lost("Весы не прислали состояние за \(seconds) с.")
                     return
                 }
             }
@@ -95,6 +115,8 @@ final class BrewViewModel {
     }
 
     func disconnect() {
+        flowWindow.removeAll()
+        flow = nil
         let client = socket
         socket = nil
         reader?.cancel()
@@ -108,8 +130,9 @@ final class BrewViewModel {
     }
 
     private func lost(_ reason: String) {
+        let wasConnected = connection.isConnected
         disconnect()
-        connection = .connectionLost
+        connection = wasConnected ? .connectionLost : .disconnected
         error = reason
     }
 
@@ -163,10 +186,13 @@ final class BrewViewModel {
             notice = nil
         } else if pending.command == .loadRecipe {
             awaitingLoadedState = true
-            notice = "ОС подтвердила загрузку V60."
+            notice = "ОС подтвердила загрузку рецепта."
             confirmLoadIfReady()
         } else {
             deadline?.cancel()
+            if pending.command == .start, let session = confirmedSession {
+                journal?.markStarted(session: session, title: recipeTitle)
+            }
             notice = "ОС подтвердила команду \(pending.command.rawValue)."
         }
     }
@@ -180,6 +206,23 @@ final class BrewViewModel {
         deadline?.cancel()
     }
 
+    // Средняя скорость за короткое окно одного пролива. После паузы,
+    // пропуска телеметрии или переподключения нужны новые измерения.
+    private func updateFlow(_ snapshot: BrewState) {
+        if snapshot.phase != .pour || snapshot.sessionId != state?.sessionId ||
+            snapshot.stepIndex != state?.stepIndex ||
+            snapshot.elapsedMs - (state?.elapsedMs ?? 0) > 1000 {
+            flowWindow.removeAll()
+            flow = nil
+        }
+        guard snapshot.phase == .pour else { return }
+        flowWindow.append(snapshot)
+        flowWindow.removeAll { snapshot.elapsedMs - $0.elapsedMs > 1000 }
+        if let first = flowWindow.first, snapshot.elapsedMs - first.elapsedMs >= 300 {
+            flow = max(0, (snapshot.weightG - first.weightG) * 1000 / Double(snapshot.elapsedMs - first.elapsedMs))
+        }
+    }
+
     private func apply(_ snapshot: BrewState) {
         // seq общий для всех сессий процесса. После нового подключения
         // процесс мог перезапуститься и начать счёт заново.
@@ -191,6 +234,11 @@ final class BrewViewModel {
         if snapshot.sessionId != state?.sessionId {
             samples = []
             confirmedSession = nil
+        }
+        updateFlow(snapshot)
+        if snapshot.phase == .done, let session = snapshot.sessionId, let recipeID = snapshot.recipeId,
+           state?.phase != .done || state?.sessionId != session {
+            journal?.record(session: session, recipeID: recipeID, snapshot: snapshot)
         }
         state = snapshot
         connection = .connected

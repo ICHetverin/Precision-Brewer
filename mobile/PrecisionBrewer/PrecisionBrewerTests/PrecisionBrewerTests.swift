@@ -4,6 +4,20 @@ import Testing
 
 @MainActor
 struct PrecisionBrewerTests {
+    #if targetEnvironment(simulator)
+    @Test func bluetoothInSimulator() async throws {
+        let model = BrewViewModel()
+        model.useBluetooth = true
+        model.connect()
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while model.connection == .connecting && ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(model.connection == .disconnected)
+        #expect(model.error?.contains("Wi-Fi") == true)
+    }
+    #endif
+
     @Test func idleSnapshot() throws {
         let json = #"{"version":1,"type":"state","sessionId":null,"recipeId":null,"seq":5,"elapsedMs":0,"remainingMs":0,"weightG":0,"stepIndex":null,"targetG":null,"phase":"idle"}"#
         guard case let .state(state) = try ScaleSocket.decode(Data(json.utf8)) else {
@@ -65,7 +79,7 @@ struct PrecisionBrewerTests {
         model.send(.loadRecipe)
         #expect(!model.allows(.start))
         try await wait { model.allows(.start) }
-        #expect(model.notice == "ОС подтвердила загрузку V60.")
+        #expect(model.notice == "ОС подтвердила загрузку рецепта.")
         model.send(.tare)
         try await wait { model.allows(.start) }
         model.send(.start)

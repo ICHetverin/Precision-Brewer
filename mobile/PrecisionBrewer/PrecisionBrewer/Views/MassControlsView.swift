@@ -7,9 +7,6 @@ struct MassControlsView: View {
         HStack {
             Button("Тара") { model.send(.tare) }
                 .disabled(!model.allows(.tare))
-            Button("Старт") { model.send(.start) }
-                .buttonStyle(.borderedProminent)
-                .disabled(!model.allows(.start))
             Button("Завершить") { model.send(.finish) }
                 .disabled(!model.allows(.finish))
         }

@@ -12,7 +12,9 @@ struct AccountTests {
                           pours: targets.map { Pour(targetGrams: $0, pauseSec: pause) }, isFavorite: false)
         }
         #expect(recipe().isCompatible)
-        #expect(!recipe(method: "m-espresso").isCompatible)
+        #expect(recipe(method: "m-espresso").isCompatible)
+        #expect(!recipe(method: "m-espresso", targets: []).isCompatible)
+        #expect(!recipe(method: "m-aeropress").isCompatible)
         #expect(!recipe(targets: [40, 39, 250]).isCompatible)
         #expect(!recipe(targets: [40, 240]).isCompatible)
         #expect(!recipe(pause: -1).isCompatible)

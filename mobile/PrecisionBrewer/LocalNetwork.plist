@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
+    <key>NSBluetoothAlwaysUsageDescription</key>
+    <string>Для передачи рецепта и получения показаний весов ESP32-S3 по Bluetooth.</string>
     <key>NSLocalNetworkUsageDescription</key>
     <string>Для получения показаний и передачи рецепта весам в вашей локальной сети.</string>
     <key>NSAppTransportSecurity</key><dict>

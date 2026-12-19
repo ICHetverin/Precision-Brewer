@@ -9,51 +9,22 @@ import XCTest
 
 final class PrecisionBrewerUITests: XCTestCase {
 
-    override func setUpWithError() throws {
-        // Put setup code here. This method is called before the invocation of each test method in the class.
-
-        // In UI tests it is usually best to stop immediately when a failure occurs.
-        continueAfterFailure = false
-
-        // In UI tests it’s important to set the initial state - such as interface orientation - required for your tests before they run. The setUp method is a good place to do this.
-    }
-
-    override func tearDownWithError() throws {
-        // Put teardown code here. This method is called after the invocation of each test method in the class.
-    }
-
     @MainActor
-    func testDisconnectedControls() throws {
+    func testOfflineDemoRecipesAndProfile() {
         let app = XCUIApplication()
         app.launch()
-
-        XCTAssertTrue(app.buttons["Подключиться"].exists)
-        XCTAssertTrue(app.staticTexts["Нет соединения"].exists)
-        XCTAssertFalse(app.buttons["Старт"].isEnabled)
-        XCTAssertFalse(app.buttons["Тара"].isEnabled)
-        XCTAssertFalse(app.buttons["Завершить"].isEnabled)
-    }
-
-    @MainActor
-    func testLoadFromScaleScreen() throws {
-        guard let address = ProcessInfo.processInfo.environment["BREWER_TEST_URL"] else {
-            throw XCTSkip("Для загрузки рецепта нужен отдельный стенд.")
+        for (method, title) in [("Эспрессо", "Двойной эспрессо"), ("Воронка", "Классический V60")] {
+            app.tabBars.buttons["Заваривание"].tap()
+            app.buttons[method].tap()
+            let recipe = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
+            XCTAssertTrue(recipe.waitForExistence(timeout: 4))
+            recipe.tap()
+            let select = app.buttons["Выбрать для заваривания"]
+            XCTAssertTrue(select.isEnabled)
+            select.tap()
         }
-        let app = XCUIApplication()
-        app.launch()
-        let field = app.textFields["Адрес WebSocket"]
-        let initial = try XCTUnwrap(field.value as? String)
-        field.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.5)).tap()
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: initial.count))
-        field.typeText(address + "\n")
-
-        XCTAssertEqual(field.value as? String, address)
-        app.buttons["Подключиться"].tap()
-        XCTAssertTrue(app.staticTexts["Подключено"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["Старт"].isEnabled)
-        app.buttons["Загрузить рецепт 40 → 150 → 250 г"].tap()
-        XCTAssertTrue(app.staticTexts["ОС подтвердила загрузку V60."].waitForExistence(timeout: 6))
-        XCTAssertTrue(app.buttons["Старт"].isEnabled)
+        app.tabBars.buttons["Аккаунт"].tap()
+        XCTAssertTrue(app.staticTexts["Демо-профиль"].exists)
     }
 
     @MainActor

@@ -7,7 +7,7 @@ struct BrewerUser: Decodable {
 }
 
 struct CatalogRecipe: Decodable, Identifiable {
-    struct Method: Decodable { let name: String }
+    struct Method: Decodable { let name: String; var type: String? = nil }
     let id: String
     let title: String
     let methodId: String
@@ -17,12 +17,21 @@ struct CatalogRecipe: Decodable, Identifiable {
     let pours: [Pour]
     let isFavorite: Bool
 
+    var totalTimeSec: Int? = nil
+    var targetRate: Double? = nil
+
+    var category: BrewCategory? {
+        if methodId == "m-espresso" || method.type == "espresso" { return .espresso }
+        if methodId == "m-v60" || method.type == "pourover" { return .filter }
+        return nil
+    }
+
     var scaleRecipe: Recipe {
         Recipe(id: id, coffeeGrams: coffeeGrams, waterGrams: waterGrams, pours: pours)
     }
 
     var isCompatible: Bool {
-        guard methodId == "m-v60", (1...100).contains(id.utf8.count),
+        guard category != nil, (1...100).contains(id.utf8.count),
               (0.1...100).contains(coffeeGrams), (0.1...2000).contains(waterGrams),
               (1...30).contains(pours.count), pours.last?.targetGrams == waterGrams else { return false }
         var previous = 0.0
@@ -116,11 +125,10 @@ struct APIClient {
         var seen = Set<String>()
         var page = 1
         while true {
-            let query = [URLQueryItem(name: "methodId", value: "m-v60"),
-                         URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "page", value: String(page))]
+            let query = [URLQueryItem(name: "limit", value: "100"), URLQueryItem(name: "page", value: String(page))]
             let data = try await request("recipes", token: token, query: query)
             let response = try JSONDecoder().decode(Page.self, from: data)
-            result += response.items.filter { $0.isCompatible && seen.insert($0.id).inserted }
+            result += response.items.filter { $0.category != nil && seen.insert($0.id).inserted }
             if response.items.isEmpty || page * response.limit >= response.total { return result }
             page += 1
         }

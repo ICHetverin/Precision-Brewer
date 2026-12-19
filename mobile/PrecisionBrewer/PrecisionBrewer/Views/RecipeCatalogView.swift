@@ -1,68 +1,93 @@
 import SwiftUI
 
 struct RecipeCatalogView: View {
-    let account: AccountModel
-    let canSelect: Bool
+    @AppStorage("brewer.demo.favorites") private var favoriteIDs = ""
+    private var favorites: Set<String> { Set(favoriteIDs.split(separator: ",").map(String.init)) }
+    @Binding var category: BrewCategory
     let select: (CatalogRecipe) -> Void
     @State private var favoritesOnly = false
 
     var body: some View {
         List {
+            Picker("Способ", selection: $category) {
+                ForEach(BrewCategory.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            }
+            .pickerStyle(.segmented)
             Picker("Показать", selection: $favoritesOnly) {
-                Text("Все V60").tag(false)
+                Text("Все").tag(false)
                 Text("Избранное").tag(true)
             }
             .pickerStyle(.segmented)
-            if let error = account.catalogError {
-                Label(error, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
-                Button("Повторить запрос") { Task { await account.refresh() } }
+            let items = CatalogRecipe.demoRecipes.filter {
+                $0.category == category && (!favoritesOnly || favorites.contains($0.id))
             }
-            if account.loadingRecipes { ProgressView("Загрузка…") }
-            let items = account.recipes.filter { !favoritesOnly || $0.isFavorite }
-            if items.isEmpty && !account.loadingRecipes && account.catalogError == nil {
-                ContentUnavailableView(favoritesOnly ? "Нет избранных V60" : "Нет совместимых V60",
+            if items.isEmpty {
+                ContentUnavailableView(favoritesOnly ? "Пока нет избранных рецептов" : "В разделе пока нет рецептов",
                                        systemImage: favoritesOnly ? "heart" : "book")
             }
             ForEach(items) { item in
-                NavigationLink {
-                    Form {
-                        Section(item.method.name) {
-                            LabeledContent("Кофе", value: "\(item.coffeeGrams.formatted()) г")
-                            LabeledContent("Вода", value: "\(item.waterGrams.formatted()) г")
-                        }
-                        Section("Проливы") {
-                            ForEach(item.pours.indices, id: \.self) { index in
-                                let pour = item.pours[index]
-                                LabeledContent("Шаг \(index + 1) · \(pour.targetGrams.formatted()) г",
-                                               value: "Пауза \(pour.pauseSec) с")
-                            }
-                        }
-                        Button("Выбрать для заваривания") { select(item) }.disabled(!canSelect)
-                    }
-                    .navigationTitle(item.title)
-                } label: {
+                Button { select(item) } label: {
                     VStack(alignment: .leading, spacing: 4) {
                         Text(item.title).font(.headline)
-                        Text("\(item.method.name) · кофе \(item.coffeeGrams.formatted()) г · вода \(item.waterGrams.formatted()) г")
+                        Text("\(item.method.name) · кофе \(item.coffeeGrams.formatted()) г · \(item.category == .espresso ? "выход" : "вода") \(item.waterGrams.formatted()) г")
                             .font(.subheadline).foregroundStyle(.secondary)
-                        if item.isFavorite { Label("В избранном", systemImage: "heart.fill").font(.caption) }
+                        if favorites.contains(item.id) { Label("В избранном", systemImage: "heart.fill").font(.caption) }
                     }
                 }
                 .swipeActions {
-                    Button { Task { await account.toggleFavorite(item) } } label: {
-                        Label(item.isFavorite ? "Убрать из избранного" : "В избранное",
-                              systemImage: item.isFavorite ? "heart.slash" : "heart")
-                    }.tint(.pink).disabled(account.loadingRecipes)
+                    Button {
+                        var ids = favorites
+                        if !ids.insert(item.id).inserted { ids.remove(item.id) }
+                        favoriteIDs = ids.sorted().joined(separator: ",")
+                    } label: {
+                        Label(favorites.contains(item.id) ? "Убрать из избранного" : "В избранное",
+                              systemImage: favorites.contains(item.id) ? "heart.slash" : "heart")
+                    }.tint(.pink)
                 }
             }
         }
         .navigationTitle("Рецепты")
-        .refreshable { await account.refresh() }
-        .toolbar {
-            Button { Task { await account.refresh() } } label: {
-                Label("Обновить", systemImage: "arrow.clockwise")
-            }.disabled(account.loadingRecipes)
+
+    }
+}
+
+struct RecipeSheet: View {
+    let item: CatalogRecipe
+    let journal: BrewJournal
+    let canSelect: Bool
+    let select: () -> Void
+    @State private var rate: Double?
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section(item.method.name) {
+                    LabeledContent("Кофе", value: "\(item.coffeeGrams.formatted()) г")
+                    LabeledContent(item.category == .espresso ? "Выход напитка" : "Вода", value: "\(item.waterGrams.formatted()) г")
+                    if let seconds = item.totalTimeSec {
+                        LabeledContent("Время по рецепту", value: "\(seconds) с")
+                    }
+                    ForEach(item.pours.indices, id: \.self) { index in
+                        let pour = item.pours[index]
+                        LabeledContent("Пролив \(index + 1) · \(pour.targetGrams.formatted()) г",
+                                       value: "Пауза \(pour.pauseSec) с")
+                    }
+                }
+                Section("Целевая скорость, г/с") {
+                    TextField("Введите скорость", value: $rate, format: .number)
+                        .keyboardType(.decimalPad)
+                }
+                if !item.isCompatible {
+                    Text("Для загрузки нужны возрастающие цели проливов до полной массы воды.")
+                }
+                Button("Выбрать для заваривания") {
+                    if let rate { journal.setTarget(rate, for: item.id) }
+                    select()
+                }.disabled(!item.isCompatible || !canSelect || (rate ?? 0) <= 0)
+            }
+            .navigationTitle(item.title)
+            .navigationBarTitleDisplayMode(.inline)
         }
-        .task(id: account.user?.id) { await account.refresh() }
+        .onAppear { rate = journal.target(for: item.id) ?? item.targetRate }
     }
 }

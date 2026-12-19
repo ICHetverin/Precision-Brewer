@@ -1,30 +1,22 @@
 #pragma once
 
-#include "brew.hpp"
+#include "scale.hpp"
 
 #include <mutex>
 #include <string>
 
 namespace brewer {
 
-struct Snapshot {
-    State brew;
-    std::string recipeId;
-    std::string sessionId;
-    std::uint64_t seq;
-    double targetGrams;
-};
-
-class Stand {
+class Stand final : public Scale {
 public:
     Stand();
-    std::string load(Recipe recipe);
+    std::string load(Recipe recipe) override;
     std::string loadDemo();
-    std::string tare();
-    std::string start();
-    std::string finish();
+    std::string tare() override;
+    std::string start() override;
+    std::string finish() override;
     void tick();
-    Snapshot snapshot();
+    Snapshot snapshot() override;
 
 private:
     std::mutex mutex_;

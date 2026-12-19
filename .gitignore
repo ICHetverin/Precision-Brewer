@@ -1,1 +1,5 @@
 /build/
+
+/firmware/.pio/
+/mobile/**/xcuserdata/
+/mobile/**/.DS_Store

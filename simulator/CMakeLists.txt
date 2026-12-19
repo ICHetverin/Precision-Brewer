@@ -15,6 +15,10 @@ if(BREWER_CORE_ONLY)
     return()
 endif()
 
+if(APPLE)
+    enable_language(OBJC OBJCXX)
+endif()
+
 set(SDL_SHARED OFF)
 set(SDL_STATIC ON)
 set(SDL_TEST OFF)
@@ -46,7 +50,17 @@ FetchContent_MakeAvailable(SDL2 lvgl IXWebSocket nlohmann_json)
 
 target_link_libraries(lvgl PRIVATE SDL2::SDL2-static)
 find_package(Threads REQUIRED)
-add_executable(brew_sim src/main.cpp src/stand.cpp src/server.cpp src/display.cpp)
+add_executable(brew_sim src/main.cpp src/stand.cpp src/server.cpp ../firmware/core/protocol.cpp src/display.cpp)
 target_link_libraries(brew_sim PRIVATE brew_core lvgl::lvgl SDL2::SDL2-static
     ixwebsocket::ixwebsocket nlohmann_json::nlohmann_json Threads::Threads)
 target_compile_options(brew_sim PRIVATE -Wall -Wextra -Wpedantic)
+
+if(APPLE)
+    target_sources(brew_sim PRIVATE src/bluetooth.mm)
+    set_target_properties(brew_sim PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED YES)
+    target_compile_options(brew_sim PRIVATE $<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>)
+    target_link_libraries(brew_sim PRIVATE "-framework CoreBluetooth" "-framework Foundation")
+    target_link_options(brew_sim PRIVATE
+        "LINKER:-sectcreate,__TEXT,__info_plist,${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
+    set_property(TARGET brew_sim APPEND PROPERTY LINK_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist")
+endif()

@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <cstdio>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <SDL.h>
@@ -93,36 +94,91 @@ public:
     {
         auto* screen = lv_screen_active();
         lv_obj_remove_flag(screen, LV_OBJ_FLAG_SCROLLABLE);
-        lv_obj_set_style_bg_color(screen, lv_color_hex(0x171a18), 0);
+        lv_obj_set_style_bg_color(screen, lv_color_hex(0x211916), 0);
         lv_obj_set_style_text_color(screen, lv_color_hex(0xf4f5f4), 0);
 
-        label("Precision Brewer", 24, 20);
-        label("MASS (g)", 24, 59);
-        weight_ = label("", 24, 79);
-        lv_obj_set_style_text_font(weight_, &lv_font_montserrat_36, 0);
-        status_ = label("", 230, 20);
-        detail_ = label("", 230, 48);
-        timers_ = label("", 230, 76);
+        splash_ = panel(screen);
+        centeredLabel(splash_, "PRECISION", 0, -22, &lv_font_montserrat_36, 0xf6e9d8);
+        centeredLabel(splash_, "B R E W E R", 0, 20, LV_FONT_DEFAULT, 0xe9aa72);
+        auto* accent = lv_obj_create(splash_);
+        lv_obj_remove_style_all(accent);
+        lv_obj_set_size(accent, 44, 3);
+        lv_obj_set_style_bg_color(accent, lv_color_hex(0xe9aa72), 0);
+        lv_obj_set_style_bg_opa(accent, LV_OPA_COVER, 0);
+        lv_obj_align(accent, LV_ALIGN_CENTER, 0, 49);
 
-        label("Mass over time (last 120 s)", 24, 135);
-        chart_ = lv_chart_create(screen);
+        menu_ = panel(screen);
+        label("Precision Brewer", 24, 21, menu_, &lv_font_montserrat_36);
+        label("Choose a mode", 26, 70, menu_, LV_FONT_DEFAULT, 0xcbb8a4);
+        modeCard("01", "Pure Weigh", "Quick weighing and tare", 105, Page::weigh);
+        modeCard("02", "Brew Guide", "Step-by-step recipes", 192, Page::recipe);
+        modeCard("03", "Espresso Shot", "Shot timer and yield", 279, Page::espresso);
+
+        recipe_ = panel(screen);
+        navButton("Modes", 24, 16, Page::menu, recipe_);
+        label("Brew Guide", 118, 22, recipe_, LV_FONT_DEFAULT, 0xe9aa72);
+        label("MASS (g)", 24, 63, recipe_);
+        weight_ = label("", 24, 81, recipe_, &lv_font_montserrat_36);
+        status_ = label("", 260, 56, recipe_);
+        detail_ = label("", 260, 78, recipe_);
+        timers_ = label("", 260, 100, recipe_);
+
+        label("Mass over time (last 120 s)", 24, 138, recipe_, LV_FONT_DEFAULT, 0xcbb8a4);
+        chart_ = lv_chart_create(recipe_);
         lv_obj_set_pos(chart_, 24, 158);
         lv_obj_set_size(chart_, 512, 132);
+        lv_obj_set_style_bg_color(chart_, lv_color_hex(0x302722), 0);
+        lv_obj_set_style_border_width(chart_, 0, 0);
+        lv_obj_set_style_line_color(chart_, lv_color_hex(0x6a5245), LV_PART_MAIN);
         lv_chart_set_point_count(chart_, 240);
         lv_chart_set_div_line_count(chart_, 3, 5);
-        series_ = lv_chart_add_series(chart_, lv_color_hex(0x1a8061), LV_CHART_AXIS_PRIMARY_Y);
+        series_ = lv_chart_add_series(chart_, lv_color_hex(0xe9aa72), LV_CHART_AXIS_PRIMARY_Y);
 
         demo_ = button("Load V60", 24, &Stand::loadDemo);
         tare_ = button("Tare", 152, &Stand::tare);
         start_ = button("Start", 280, &Stand::start);
         finish_ = button("Done", 408, &Stand::finish);
-        message_ = label("", 24, 362);
+        message_ = label("", 24, 362, recipe_, LV_FONT_DEFAULT, 0xe9aa72);
+
+        manual_ = panel(screen);
+        navButton("Modes", 24, 16, Page::menu, manual_);
+        manualTitle_ = label("", 118, 22, manual_, LV_FONT_DEFAULT, 0xe9aa72);
+        label("NET MASS", 24, 83, manual_, LV_FONT_DEFAULT, 0xcbb8a4);
+        manualWeight_ = label("0.0 g", 24, 107, manual_, &lv_font_montserrat_36);
+        shotTime_ = label("", 302, 81, manual_, &lv_font_montserrat_36);
+        shotGoal_ = label("36 g yield  /  18 g dose", 302, 128, manual_, LV_FONT_DEFAULT, 0xcbb8a4);
+        auto* divider = lv_obj_create(manual_);
+        lv_obj_remove_style_all(divider);
+        lv_obj_set_pos(divider, 24, 183);
+        lv_obj_set_size(divider, 512, 1);
+        lv_obj_set_style_bg_opa(divider, LV_OPA_COVER, 0);
+        lv_obj_set_style_bg_color(divider, lv_color_hex(0x6a5245), 0);
+        label("VIRTUAL SENSOR", 24, 210, manual_, LV_FONT_DEFAULT, 0xcbb8a4);
+        manualButton("-1 g", 24, 240, &Screen::lessMass);
+        manualButton("+1 g", 152, 240, &Screen::moreMass);
+        manualButton("+10 g", 280, 240, &Screen::addLoad);
+        manualButton("Tare", 408, 240, &Screen::manualTare);
+        shotButton_ = manualButton("Start shot", 24, 310, &Screen::toggleShot);
+        shotReset_ = manualButton("Reset shot", 152, 310, &Screen::resetShot);
+        show(Page::splash);
     }
 
     void update(const Snapshot& snapshot)
     {
         const auto& state = snapshot.brew;
         const auto phase = state.phase;
+        const auto now = Clock::now();
+        if (page_ == Page::splash && now >= splashUntil_) {
+            show(Page::menu);
+        }
+        const bool active = phase == Phase::armed || phase == Phase::pour ||
+                            phase == Phase::pause || phase == Phase::drain;
+        if (active && page_ != Page::splash && page_ != Page::recipe) {
+            finishShot();
+            show(Page::recipe);
+        }
+        setEnabled(recipeBack_, !active);
+        updateManual(now);
         if (snapshot.sessionId != session_) {
             session_ = snapshot.sessionId;
             chartTime_ = -500ms;
@@ -176,6 +232,146 @@ public:
     }
 
 private:
+    enum class Page { splash, menu, recipe, weigh, espresso };
+    using ManualCommand = void (Screen::*)();
+    struct ManualAction { Screen* screen; ManualCommand command; };
+    struct Navigation { Screen* screen; Page destination; };
+
+    static lv_obj_t* panel(lv_obj_t* parent)
+    {
+        auto* object = lv_obj_create(parent);
+        lv_obj_remove_style_all(object);
+        lv_obj_remove_flag(object, LV_OBJ_FLAG_SCROLLABLE);
+        lv_obj_set_size(object, lv_pct(100), lv_pct(100));
+        return object;
+    }
+
+    static void visibility(lv_obj_t* object, bool visible)
+    {
+        if (visible) lv_obj_remove_flag(object, LV_OBJ_FLAG_HIDDEN);
+        else lv_obj_add_flag(object, LV_OBJ_FLAG_HIDDEN);
+    }
+
+    void show(Page page)
+    {
+        if (page != Page::espresso) finishShot();
+        page_ = page;
+        visibility(splash_, page == Page::splash);
+        visibility(menu_, page == Page::menu);
+        visibility(recipe_, page == Page::recipe);
+        visibility(manual_, page == Page::weigh || page == Page::espresso);
+        const bool espresso = page == Page::espresso;
+        lv_label_set_text(manualTitle_, espresso ? "Espresso Shot" : "Pure Weigh");
+        for (auto* object : {shotButton_, shotReset_, shotTime_, shotGoal_}) {
+            visibility(object, espresso);
+        }
+    }
+
+    static lv_obj_t* styledButton(lv_obj_t* parent, int x, int y, int width, int height,
+                                  unsigned background = 0x49362c)
+    {
+        auto* object = lv_button_create(parent);
+        lv_obj_set_pos(object, x, y);
+        lv_obj_set_size(object, width, height);
+        lv_obj_set_style_radius(object, 10, 0);
+        lv_obj_set_style_shadow_width(object, 0, 0);
+        lv_obj_set_style_bg_color(object, lv_color_hex(background), 0);
+        lv_obj_set_style_bg_color(object, lv_color_hex(0x76513a), LV_STATE_PRESSED);
+        lv_obj_set_style_bg_color(object, lv_color_hex(0x322c29), LV_STATE_DISABLED);
+        lv_obj_set_style_text_color(object, lv_color_hex(0x9f9087), LV_STATE_DISABLED);
+        return object;
+    }
+
+    void attachNavigation(lv_obj_t* object, Page destination)
+    {
+        auto& nav = navigation_[navigationCount_++];
+        nav = {this, destination};
+        lv_obj_add_event_cb(object, [](lv_event_t* event) {
+            const auto& action = *static_cast<Navigation*>(lv_event_get_user_data(event));
+            action.screen->show(action.destination);
+        }, LV_EVENT_CLICKED, &nav);
+    }
+
+    void navButton(const char* caption, int x, int y, Page destination, lv_obj_t* parent)
+    {
+        auto* object = styledButton(parent, x, y, 72, 34);
+        centeredLabel(object, caption);
+        attachNavigation(object, destination);
+        if (parent == recipe_) recipeBack_ = object;
+    }
+
+    void modeCard(const char* number, const char* title, const char* detail, int y, Page destination)
+    {
+        auto* object = styledButton(menu_, 24, y, 512, 74);
+        label(number, 6, 14, object, LV_FONT_DEFAULT, 0xe9aa72);
+        label(title, 43, 4, object, &lv_font_montserrat_20);
+        label(detail, 43, 31, object, LV_FONT_DEFAULT, 0xcbb8a4);
+        label(">", 469, 14, object, LV_FONT_DEFAULT, 0xe9aa72);
+        attachNavigation(object, destination);
+    }
+
+    lv_obj_t* manualButton(const char* caption, int x, int y, ManualCommand command)
+    {
+        auto* object = styledButton(manual_, x, y, 112, 42);
+        centeredLabel(object, caption);
+        auto& action = manualActions_[manualActionCount_++];
+        action = {this, command};
+        lv_obj_add_event_cb(object, [](lv_event_t* event) {
+            auto& action = *static_cast<ManualAction*>(lv_event_get_user_data(event));
+            (action.screen->*action.command)();
+        }, LV_EVENT_CLICKED, &action);
+        return object;
+    }
+
+    void lessMass() { manualRaw_ = std::max(0, manualRaw_ - 1); }
+    void moreMass() { manualRaw_ = std::min(2000, manualRaw_ + 1); }
+    void addLoad() { manualRaw_ = std::min(2000, manualRaw_ + 10); }
+    void manualTare() { manualZero_ = manualRaw_; }
+
+    void toggleShot()
+    {
+        if (shotStarted_) finishShot();
+        else {
+            manualTare();
+            shotElapsed_ = 0ms;
+            shotStarted_ = Clock::now();
+        }
+    }
+
+    void finishShot()
+    {
+        if (shotStarted_) {
+            shotElapsed_ = std::chrono::duration_cast<Milliseconds>(Clock::now() - *shotStarted_);
+            shotStarted_.reset();
+        }
+    }
+
+    void resetShot()
+    {
+        shotStarted_.reset();
+        shotElapsed_ = 0ms;
+        manualTare();
+    }
+
+    void updateManual(Clock::time_point now)
+    {
+        if (page_ != Page::weigh && page_ != Page::espresso) return;
+        char text[48];
+        const int net = manualRaw_ - manualZero_;
+        std::snprintf(text, sizeof(text), "%d.0 g", net);
+        lv_label_set_text(manualWeight_, text);
+        if (page_ != Page::espresso) return;
+
+        const auto elapsed = shotStarted_
+            ? std::chrono::duration_cast<Milliseconds>(now - *shotStarted_) : shotElapsed_;
+        const auto count = static_cast<long long>(elapsed.count());
+        std::snprintf(text, sizeof(text), "%02lld:%02lld.%lld", count / 60000,
+                      count / 1000 % 60, count / 100 % 10);
+        lv_label_set_text(shotTime_, text);
+        lv_label_set_text(lv_obj_get_child(shotButton_, 0), shotStarted_ ? "Stop shot" : "Start shot");
+        lv_obj_set_style_text_color(shotGoal_, lv_color_hex(net >= 36 ? 0x9bcc96 : 0xcbb8a4), 0);
+    }
+
     using Command = std::string (Stand::*)();
 
     struct Action {
@@ -199,22 +395,27 @@ private:
         }
     }
 
-    static lv_obj_t* label(const char* text, int x, int y)
+    static lv_obj_t* label(const char* text, int x, int y, lv_obj_t* parent,
+                           const lv_font_t* font = LV_FONT_DEFAULT, unsigned color = 0xf6e9d8)
     {
-        auto* object = lv_label_create(lv_screen_active());
+        auto* object = lv_label_create(parent);
         lv_obj_set_pos(object, x, y);
+        lv_obj_set_style_text_font(object, font, 0);
+        lv_obj_set_style_text_color(object, lv_color_hex(color), 0);
         lv_label_set_text(object, text);
         return object;
     }
 
+    static void centeredLabel(lv_obj_t* parent, const char* text, int x = 0, int y = 0,
+                              const lv_font_t* font = LV_FONT_DEFAULT, unsigned color = 0xf6e9d8)
+    {
+        lv_obj_align(label(text, 0, 0, parent, font, color), LV_ALIGN_CENTER, x, y);
+    }
+
     lv_obj_t* button(const char* text, int x, Command command)
     {
-        auto* object = lv_button_create(lv_screen_active());
-        lv_obj_set_pos(object, x, 310);
-        lv_obj_set_size(object, 112, 38);
-        auto* caption = lv_label_create(object);
-        lv_label_set_text(caption, text);
-        lv_obj_center(caption);
+        auto* object = styledButton(recipe_, x, 310, 112, 40);
+        centeredLabel(object, text);
 
         auto& action = actions_[actionCount_++];
         action = {this, command};
@@ -224,6 +425,18 @@ private:
 
     Stand& stand_;
     Buzzer buzzer_;
+    Page page_ = Page::splash;
+    const Clock::time_point splashUntil_ = Clock::now() + 1400ms;
+    lv_obj_t *splash_, *menu_, *recipe_, *manual_, *recipeBack_;
+    lv_obj_t *manualTitle_, *manualWeight_, *shotTime_, *shotGoal_, *shotButton_, *shotReset_;
+    std::array<Navigation, 5> navigation_{};
+    std::size_t navigationCount_ = 0;
+    std::array<ManualAction, 6> manualActions_{};
+    std::size_t manualActionCount_ = 0;
+    int manualRaw_ = 0;
+    int manualZero_ = 0;
+    std::optional<Clock::time_point> shotStarted_;
+    Milliseconds shotElapsed_{0};
     std::array<Action, 4> actions_{};
     std::size_t actionCount_ = 0;
     Phase previousPhase_ = Phase::idle;

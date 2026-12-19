@@ -1,12 +1,16 @@
 #include "display.hpp"
 #include "server.hpp"
 #include "stand.hpp"
+#ifdef __APPLE__
+#include "bluetooth.hpp"
+#endif
 
 #include <charconv>
 #include <chrono>
 #include <csignal>
 #include <exception>
 #include <iostream>
+#include <memory>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -27,7 +31,7 @@ bool shouldStop()
 
 void usage()
 {
-    std::cout << "Usage: brew_sim [--headless] [--bind IPv4-address] [--port 1-65535]\n";
+    std::cout << "Usage: brew_sim [--headless] [--ble] [--bind IPv4-address] [--port 1-65535]\n";
 }
 
 }  // namespace
@@ -38,6 +42,7 @@ int main(int argc, char** argv)
     std::string host = "127.0.0.1";
     int port = 8765;
     bool headless = false;
+    bool bluetooth = false;
     for (int i = 1; i < argc; ++i) {
         const std::string_view flag(argv[i]);
         if (flag == "--help") {
@@ -46,6 +51,8 @@ int main(int argc, char** argv)
         }
         if (flag == "--headless") {
             headless = true;
+        } else if (flag == "--ble") {
+            bluetooth = true;
         } else if (flag == "--bind" && i + 1 < argc) {
             host = argv[++i];
         } else if (flag == "--port" && i + 1 < argc) {
@@ -72,6 +79,17 @@ int main(int argc, char** argv)
             return 1;
         }
         std::cout << "WebSocket ready on ws://" << host << ':' << port << '/' << std::endl;
+#ifdef __APPLE__
+        std::unique_ptr<brewer::Bluetooth> radio;
+        if (bluetooth) {
+            radio = std::make_unique<brewer::Bluetooth>(stand);
+        }
+#else
+        if (bluetooth) {
+            std::cerr << "Bluetooth requires macOS.\n";
+            return 2;
+        }
+#endif
         if (headless) {
             while (!shouldStop()) {
                 stand.tick();
